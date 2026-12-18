@@ -1,6 +1,77 @@
+import { useEffect, useState } from 'react'
 import content from './content.js'
 import Waitlist from './components/Waitlist.jsx'
 import './App.css'
+
+function useScrolledHeader() {
+  const [isScrolled, setIsScrolled] = useState(false)
+
+  useEffect(() => {
+    const updateScrollState = () => setIsScrolled(window.scrollY > 8)
+
+    updateScrollState()
+    window.addEventListener('scroll', updateScrollState, { passive: true })
+    return () => window.removeEventListener('scroll', updateScrollState)
+  }, [])
+
+  return isScrolled
+}
+
+function useScrollReveal() {
+  useEffect(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const targets = document.querySelectorAll('main > section, [data-reveal]')
+
+    if (
+      reducedMotion.matches ||
+      !('IntersectionObserver' in window) ||
+      targets.length === 0
+    ) {
+      return
+    }
+
+    const observer = new IntersectionObserver(
+      (entries, currentObserver) => {
+        entries.forEach(({ isIntersecting, target }) => {
+          if (!isIntersecting) return
+
+          if (typeof target.animate === 'function') {
+            target.animate(
+              [
+                { opacity: 0, transform: 'translateY(22px)' },
+                { opacity: 1, transform: 'translateY(0)' },
+              ],
+              {
+                duration: 680,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              },
+            )
+          }
+
+          currentObserver.unobserve(target)
+        })
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' },
+    )
+
+    const stopRevealForReducedMotion = (event) => {
+      if (!event.matches) return
+
+      observer.disconnect()
+      targets.forEach((target) => {
+        target.getAnimations?.().forEach((animation) => animation.cancel())
+      })
+    }
+
+    reducedMotion.addEventListener('change', stopRevealForReducedMotion)
+    targets.forEach((target) => observer.observe(target))
+
+    return () => {
+      observer.disconnect()
+      reducedMotion.removeEventListener('change', stopRevealForReducedMotion)
+    }
+  }, [])
+}
 
 function Icon({ name, className = '' }) {
   const paths = {
@@ -43,8 +114,11 @@ function SectionHeading({ eyebrow, title, description, centered = false }) {
 }
 
 function Header() {
+  const isScrolled = useScrolledHeader()
+  const [menuOpen, setMenuOpen] = useState(false)
+
   return (
-    <header className="site-header">
+    <header className={`site-header${isScrolled ? ' is-scrolled' : ''}`}>
       <div className="header-inner">
         <a className="brand" href="#hero" aria-label={content.brand.name}>
           <span className="brand-mark" aria-hidden="true">ㅎ</span>
@@ -53,9 +127,27 @@ function Header() {
             <span>{content.brand.descriptor}</span>
           </span>
         </a>
-        <nav className="main-nav" aria-label={content.brand.name}>
+        <button
+          className="menu-toggle"
+          type="button"
+          aria-label={menuOpen ? '메뉴 닫기' : '메뉴 열기'}
+          aria-expanded={menuOpen}
+          aria-controls="primary-navigation"
+          onClick={() => setMenuOpen((isOpen) => !isOpen)}
+        >
+          <span aria-hidden="true" />
+          <span aria-hidden="true" />
+          <span aria-hidden="true" />
+        </button>
+        <nav
+          className={`main-nav${menuOpen ? ' is-open' : ''}`}
+          id="primary-navigation"
+          aria-label={content.brand.name}
+        >
           {content.navigation.map((item) => (
-            <a key={item.href} href={item.href}>{item.label}</a>
+            <a key={item.href} href={item.href} onClick={() => setMenuOpen(false)}>
+              {item.label}
+            </a>
           ))}
         </nav>
         <a className="header-action" href="#waitlist">
@@ -119,6 +211,18 @@ function MarketPreview() {
 function Hero() {
   return (
     <section className="hero-section" id="hero">
+      <div className="hero-bubbles" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+      </div>
       <div className="hero-inner page-container">
         <div className="hero-copy">
           <p className="eyebrow"><span className="eyebrow-dot" />{content.hero.eyebrow}</p>
@@ -153,7 +257,7 @@ function Hero() {
 
 function Concerns() {
   return (
-    <section className="concerns-section section-pad" id="concerns">
+    <section className="concerns-section section-pad" id="concerns" data-reveal>
       <div className="page-container">
         <SectionHeading
           eyebrow={content.concerns.eyebrow}
@@ -163,7 +267,7 @@ function Concerns() {
         />
         <div className="concern-list">
           {content.concerns.items.map((item) => (
-            <article className="concern-item" key={item.number}>
+            <article className="concern-item" key={item.number} data-reveal>
               <span className="concern-number">{item.number}</span>
               <span className="icon-tile muted"><Icon name={item.icon} /></span>
               <p>{item.text}</p>
@@ -177,7 +281,7 @@ function Concerns() {
 
 function Features() {
   return (
-    <section className="features-section section-pad" id="features">
+    <section className="features-section section-pad" id="features" data-reveal>
       <div className="page-container">
         <SectionHeading
           eyebrow={content.features.eyebrow}
@@ -187,14 +291,13 @@ function Features() {
         />
         <div className="feature-grid">
           {content.features.items.map((item) => (
-            <article className="feature-card" key={item.number}>
+            <article className="feature-card" key={item.number} data-reveal>
               <div className="feature-card-top">
                 <span className="icon-tile"><Icon name={item.icon} /></span>
                 <span className="card-number">{item.number}</span>
               </div>
               <h3>{item.title}</h3>
               <p>{item.description}</p>
-              <span className="card-arrow"><Icon name="arrow" /></span>
             </article>
           ))}
         </div>
@@ -205,7 +308,7 @@ function Features() {
 
 function UseCases() {
   return (
-    <section className="use-cases-section section-pad" id="use-cases">
+    <section className="use-cases-section section-pad" id="use-cases" data-reveal>
       <div className="page-container">
         <SectionHeading
           eyebrow={content.useCases.eyebrow}
@@ -214,7 +317,11 @@ function UseCases() {
         />
         <div className="use-case-grid">
           {content.useCases.items.map((item) => (
-            <article className={`use-case-card use-case-${item.icon}`} key={item.label}>
+            <article
+              className={`use-case-card use-case-${item.icon}`}
+              key={item.label}
+              data-reveal
+            >
               <div className="use-case-icon"><Icon name={item.icon} /></div>
               <div className="use-case-content">
                 <span className="use-case-label">{item.label}</span>
@@ -232,7 +339,7 @@ function UseCases() {
 
 function Guidance() {
   return (
-    <section className="guidance-section section-pad" id="guidance">
+    <section className="guidance-section section-pad" id="guidance" data-reveal>
       <div className="page-container guidance-inner">
         <div className="guidance-heading">
           <span className="guidance-icon"><Icon name="bell" /></span>
@@ -243,7 +350,7 @@ function Guidance() {
         </div>
         <div className="guidance-list">
           {content.guidance.items.map((item) => (
-            <article className="guidance-item" key={item.title}>
+            <article className="guidance-item" key={item.title} data-reveal>
               <Icon name="check" />
               <div>
                 <h3>{item.title}</h3>
@@ -259,7 +366,7 @@ function Guidance() {
 
 function Faq() {
   return (
-    <section className="faq-section section-pad" id="faq">
+    <section className="faq-section section-pad" id="faq" data-reveal>
       <div className="page-container">
         <SectionHeading
           eyebrow={content.faq.eyebrow}
@@ -268,7 +375,7 @@ function Faq() {
         />
         <div className="faq-list">
           {content.faq.items.map((item) => (
-            <details className="faq-item" key={item.question}>
+            <details className="faq-item" key={item.question} data-reveal>
               <summary>
                 <h3>{item.question}</h3>
                 <Icon name="arrow" />
@@ -303,6 +410,8 @@ function Footer() {
 }
 
 function App() {
+  useScrollReveal()
+
   return (
     <>
       <Header />
